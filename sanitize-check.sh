@@ -1,29 +1,47 @@
 #!/usr/bin/env bash
-# sanitize-check.sh — grep gate against project-specific strings leaking into the public repo.
-# Exits 0 if clean, 1 if any forbidden pattern is found. Designed to run pre-commit.
+# sanitize-check.sh — grep gate against private strings leaking into the public repo.
+# Exits 0 if clean, 1 if any forbidden pattern is found. Run it pre-commit.
+#
+# Two classes of pattern:
+#   IDENTITY  — home paths, email addresses and IP addresses
+#   SECRETS   — credential VALUES for every provider this pack talks to
+#
+# The secret patterns are the important half: this repo ships wrappers for five
+# AI vendors, and each wrapper documents how to store its key. A copy-paste
+# mistake that pastes the key instead of the instruction is exactly the failure
+# this gate exists to catch.
 
 set -u
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT" || exit 2
 
-# Patterns that should never appear in the shareable repo.
-# Use only generic grep -E patterns here.
 PATTERNS=(
   # Keep private search terms outside the repository.
     '/(Users|home)/[[:alnum:]_.-]{4,}/'
     '[[:alnum:]_.%+-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}'
     '(^|[^[:alnum:].*])([0-9]{1,3}\.){3}[0-9]{1,3}([^[:digit:].]|$)'
-  )
-
-EXCLUDE_DIRS='.git'
-EXCLUDE_FILES='sanitize-check.sh'
+    # ---- SECRETS: credential values, never instructions --------------------
+  'sk-[A-Za-z0-9_-]{20,}'                       # OpenAI / generic
+  'sk-ant-[A-Za-z0-9_-]{20,}'                   # Anthropic
+  'glsa_[A-Za-z0-9]{10,}'                       # Grafana service account
+  'gh[pousr]_[A-Za-z0-9]{20,}'                  # GitHub tokens
+  'xox[baprs]-[A-Za-z0-9-]{10,}'                # Slack
+  'AIza[0-9A-Za-z_-]{30,}'                      # Google API
+  'ey[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.'  # JWT
+  '[0-9a-f]{32}\.[A-Za-z0-9]{16,}'              # z.ai / GLM "{key id}.{secret}"
+  '-----BEGIN [A-Z ]*PRIVATE KEY'
+  # a literal assigned to a known credential var — "${VAR}" references and the
+  # empty-string initialisers the wrappers use are deliberately not matched
+  '(ZAI_API_KEY|ZAI_AUTH_TOKEN|MOONSHOT_API_KEY|KIMICODE_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GRAFANA_SERVICE_ACCOUNT_TOKEN|STITCH_API_KEY)=["'"'"']?[A-Za-z0-9][A-Za-z0-9._-]{15,}'
+)
 
 FOUND=0
 for pat in "${PATTERNS[@]}"; do
   hits=$(grep -RIEn --color=never \
-    --exclude-dir="$EXCLUDE_DIRS" \
-    --exclude="$EXCLUDE_FILES" \
+    --exclude-dir='.git' \
+    --exclude-dir='__pycache__' \
+    --exclude='sanitize-check.sh' \
     "$pat" . 2>/dev/null || true)
   if [ -n "$hits" ]; then
     if [ $FOUND -eq 0 ]; then
@@ -42,5 +60,5 @@ if [ $FOUND -eq 1 ]; then
   exit 1
 fi
 
-echo "OK: no forbidden patterns found."
+echo "OK: no forbidden patterns found (${#PATTERNS[@]} patterns checked)."
 exit 0
