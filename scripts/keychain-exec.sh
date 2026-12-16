@@ -30,7 +30,7 @@ shift
 
 case "${service_name}|${variable_name}" in
   ai-config.global.GRAFANA_SERVICE_ACCOUNT_TOKEN\|GRAFANA_SERVICE_ACCOUNT_TOKEN | \
-  ai-config.myproject.PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN\|PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN | \
+  ai-config.myproject.GRAFANA_SERVICE_ACCOUNT_TOKEN\|GRAFANA_SERVICE_ACCOUNT_TOKEN | \
   ai-config.myproject.STITCH_API_KEY\|STITCH_API_KEY)
     ;;
   *)
@@ -41,7 +41,7 @@ esac
 
 case "${service_name}|${variable_name}" in
   ai-config.global.GRAFANA_SERVICE_ACCOUNT_TOKEN\|GRAFANA_SERVICE_ACCOUNT_TOKEN | \
-  ai-config.myproject.PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN\|PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN)
+  ai-config.myproject.GRAFANA_SERVICE_ACCOUNT_TOKEN\|GRAFANA_SERVICE_ACCOUNT_TOKEN)
     if (( $# != 3 )) || [[ "$1" != "/opt/homebrew/bin/mcp-grafana" || "$2" != "-t" || "$3" != "stdio" ]]; then
       print -u2 'keychain-exec: command does not match the credential policy'
       exit 65

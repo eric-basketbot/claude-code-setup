@@ -22,37 +22,10 @@ and appended to the shared global rules during generation.
   roots make skill selection ambiguous.
 - See `~/.codex/SYNC.md` for the current topology and maintenance commands.
 
-### Persistent <project> memory
+### Project notes
 
-The canonical <project> knowledge base lives at
-`~/.claude/projects/<abs-repo-path-with-slashes-as-dashes>/memory/`.
-Codex reads the same files through the `~/.codex/memory` symlink. Start with
-`~/.codex/memory/MEMORY.md`, then follow the topic indexes.
+Use the current project's documentation.  Keep personal notes and transcripts private.  Verify which files each tool loads in a fresh session.  A shared set of rules does not require sharing conversation history.
 
-`~/.codex/memories/` is Codex's separate product-managed memory store. Never
-merge or symlink it into the shared <project> knowledge base.
+### Handoffs
 
-### Mid-task handoffs
-
-When pausing substantial <project> work or approaching context compaction,
-write a handoff from `docs/handoffs/TEMPLATE.md` as
-`docs/handoffs/YYYY-MM-DD-NN-slug.md`. Skip this for trivial or fully completed
-work.
-
-### Claude-only features
-
-Do not assume Claude slash commands, status line behavior, plugin hooks, or
-agent file formats are available in Codex. Use the Codex tools and skills
-actually exposed in the current session. Reference copies under
-`~/.codex/reference/` are documentation, not automatically active features.
-
-### User profile
-
-- The user is not a developer; provide copy-paste-ready commands with full paths.
-- The <project> domain is `myproject.ai`.
-
-### Tone
-
-- Keep responses concise.
-- Do not add generic wrap-up trailers.
-- Use clickable Markdown links for file references.
+Record the change, branch, open questions and exact checks already run.  Leave the release decision with the owner.

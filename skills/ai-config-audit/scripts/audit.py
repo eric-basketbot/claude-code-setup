@@ -135,11 +135,11 @@ KEYCHAIN_POLICIES: dict[tuple[str, str], tuple[str, ...]] = {
         "GRAFANA_SERVICE_ACCOUNT_TOKEN",
     ): ("--", "/opt/homebrew/bin/mcp-grafana", "-t", "stdio"),
     (
-        "ai-config.<project>.PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN",
-        "PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN",
+        "ai-config.myproject.GRAFANA_SERVICE_ACCOUNT_TOKEN",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN",
     ): ("--", "/opt/homebrew/bin/mcp-grafana", "-t", "stdio"),
     (
-        "ai-config.<project>.STITCH_API_KEY",
+        "ai-config.myproject.STITCH_API_KEY",
         "STITCH_API_KEY",
     ): (
         "--",
@@ -1084,8 +1084,8 @@ class Audit:
                 "mcp-remote@0.1.38",
                 "X-Goog-Api-Key:${STITCH_API_KEY}",
                 "ai-config.global.GRAFANA_SERVICE_ACCOUNT_TOKEN\\|GRAFANA_SERVICE_ACCOUNT_TOKEN",
-                "ai-config.<project>.PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN\\|PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN",
-                "ai-config.<project>.STITCH_API_KEY\\|STITCH_API_KEY",
+                "ai-config.myproject.GRAFANA_SERVICE_ACCOUNT_TOKEN\\|GRAFANA_SERVICE_ACCOUNT_TOKEN",
+                "ai-config.myproject.STITCH_API_KEY\\|STITCH_API_KEY",
             }
             if any(
                 marker not in wrapper_text for marker in required_policy_markers
@@ -1108,8 +1108,9 @@ class Audit:
             if policy_match
             else []
         )
+        legacy_variable = "PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN"
         for variable in (
-            "PROJECT_GRAFANA_SERVICE_ACCOUNT_TOKEN",
+            legacy_variable,
             "CLOUDFLARE_API_TOKEN",
             "GITHUB_PERSONAL_ACCESS_TOKEN",
             "GITHUB_TOKEN",
@@ -1132,7 +1133,7 @@ class Audit:
             )
             if result.stdout:
                 self.finding("security.runtime_scope", "credential_in_launchctl", CODEX / "config.toml")
-            if variable not in excluded:
+            if variable not in excluded and (variable != legacy_variable or result.stdout or variable in os.environ):
                 self.finding("security.runtime_scope", "missing_shell_environment_exclusion", CODEX / "config.toml")
 
         artifact_roots = [

@@ -1,65 +1,9 @@
-#!/opt/homebrew/bin/bash
-# kimi-review — run Moonshot's Kimi CLI (`kimi`) headlessly as a READ-ONLY,
-# grounded reviewer/planner. This is the Moonshot leg of the cross-vendor review +
-# planning gate (see ~/.claude/rules/codex-adversarial-review.md). Modeled on
-# agy-review (the retired Google/Antigravity leg — Gemini was removed from the
-# panel 2026-07-17 and replaced by Kimi).
-#
-# WHY THIS EXISTS
-#   The user subscribed to Kimi (Kimi Code, OAuth via `kimi login`) on 2026-07-17
-#   and directed that Kimi replace Gemini on the adversarial-review panel.
-#   kimi-cli is installed at ~/.local/bin/kimi (v1.49.0 at wiring time) via the
-#   official installer: curl -LsSf https://code.kimi.com/install.sh | bash
-#
-# SAFETY MODEL (read this before editing)
-#   `kimi --print` is an AGENT with write + shell tools. Print mode implicitly
-#   enables afk mode: ALL tool calls are auto-approved, so headless Kimi can edit
-#   files on disk without asking. There is no documented read-only flag.
-#
-#   So we isolate by PROCESS, not policy: run `kimi` inside a DISPOSABLE git
-#   worktree checked out at the repo's current state, replicate the uncommitted
-#   working tree into it (so the reviewer reads the exact code under review —
-#   grounding), run the review, then delete the worktree. Any edits Kimi makes
-#   die with the worktree. The real worktree is never touched. Worktree
-#   create+destroy is ~1s (shares .git).
-#
-# MODEL
-#   Default is the account's configured default model (~/.kimi/config.toml, set
-#   by `kimi login` from the subscription — K-series). Pass --model to override;
-#   `kimi -m` takes the model name string.
-#
-# AUTH GOTCHA
-#   Unauthenticated `kimi --print` prints "LLM not set" and exits 0 (verified
-#   2026-07-17) — so we grep the output and fail loudly with exit 4 rather than
-#   handing the gate a silent empty "review".
-#
-# USAGE
-#   kimi-review [--model "<name>"] [--repo <path>] [--timeout <secs>] -p "<prompt>"
-#   printf '%s' "<prompt>" | kimi-review            # prompt via stdin
-#
-#   ⚠️  -p AND piped stdin are MUTUALLY EXCLUSIVE (exit 2). There is no separate
-#   "diff" channel: the diff must be embedded INTO the prompt text. Before
-#   2026-07-25 this wrapper silently DISCARDED piped stdin whenever -p was given,
-#   so `git show X | kimi-review -p "review this"` produced a confident review of
-#   the repo at HEAD instead of X — the wrong target, with no warning. Now it
-#   fails loudly instead.
-#
-# LARGE-CONTEXT HANDLING (measured 2026-07-25 — see the timeouts memory)
-#   Kimi review latency scales badly with prompt size, and this is a TIME problem,
-#   not a model problem: this account's default_model is already `kimi-code/k3`, so
-#   the observed hangs happened ON K3. Measurements (all K3):
-#     10KB → ~4min OK  |  30KB → timed out at 420s once, finished in 388s next
-#     74KB → 0 bytes at 600s, but exit 0 (full review) at 900s
-#   i.e. the failures were the timeout being too tight, plus real run-to-run
-#   variance right at the boundary. So this wrapper now:
-#     1. scales the default timeout with prompt size (600/900/1200s) — the main fix,
-#     2. on a timeout, retries by SLICING the diff on `diff --git` boundaries and
-#        concatenating the per-slice reviews (a degraded but non-empty review beats
-#        a dead panel leg),
-#     3. pins KIMI_REVIEW_BIG_MODEL for big prompts ONLY when default_model isn't
-#        already that model — a safety net if the default is ever pointed back at a
-#        small-context model, not the primary mechanism.
-#
+#!/usr/bin/env bash
+# Optional legacy adapter for the native CLI. Inspect the sandbox notes before use.
+# Separately billed retries require explicit consent and a configured key.
+# This native client can run tools and read files beyond the worktree.
+# Use only in an isolated environment with approved material.
+# Pass either -p TEXT or stdin, never both.
 # ENV KNOBS
 #   KIMI_REVIEW_MODEL       pin a model (disables auto-escalation)
 #   KIMI_REVIEW_TIMEOUT     pin timeout secs (disables size scaling)
@@ -69,21 +13,11 @@
 #   KIMI_REVIEW_SLICE_BYTES max bytes of diff per slice (default 60000)
 #   KIMI_REVIEW_TOTAL_CAP   HARD ceiling for the whole invocation (default 1800s)
 #   KIMI_REVIEW_SLICE_BUDGET override the derived slicing budget (rarely needed)
-#   KIMI_API_FALLBACK       1=retry exact managed-quota exhaustion on paid API
+#   KIMI_API_FALLBACK       default 0. Set 1 only for an approved paid retry
 #   KIMI_API_BIN            native Kimi Code binary for the paid API rung
 #   KIMI_API_KEY_SERVICE    macOS Keychain service for the Open Platform key
 #   KIMI_API_BASE_URL       paid API endpoint (default https://api.moonshot.ai/v1)
 #   KIMI_API_MODEL_NAME     paid API model (default kimi-k3)
-#
-# TIME BUDGET (why these numbers)
-#   Measured latencies: 10KB ≈ 4min, 30KB ≈ 6.5min (one run exceeded 7min), 74KB
-#   needed >600s once and ~900s another time — high run-to-run variance. So the
-#   first attempt gets 600/900/1200s by size, and the WHOLE invocation is capped
-#   at KIMI_REVIEW_TOTAL_CAP (default 30min) with the slice budget derived from
-#   what's left. Typical run: 4–8 min. Worst case: the cap, hard.
-#   ⚠️ The ">5 min reviewer hang → kill" rule in codex-adversarial-review.md
-#   PREDATES these measurements — killing this wrapper at 5 min aborts healthy
-#   large-diff reviews. Let it self-bound; it always terminates.
 #
 # EXIT CODES
 #   0  success, FULL coverage (review on stdout)
@@ -97,7 +31,7 @@ set -uo pipefail
 KIMI="${KIMI_BIN:-$HOME/.local/bin/kimi}"
 KIMI_API_BIN="${KIMI_API_BIN:-$HOME/.kimi-code/bin/kimi}"
 MODEL="${KIMI_REVIEW_MODEL:-}"
-API_FALLBACK="${KIMI_API_FALLBACK:-1}"
+API_FALLBACK="${KIMI_API_FALLBACK:-0}"
 API_KEY_SERVICE="${KIMI_API_KEY_SERVICE:-ai-config.kimi.MOONSHOT_API_KEY}"
 API_BASE_URL="${KIMI_API_BASE_URL:-https://api.moonshot.ai/v1}"
 API_MODEL_NAME="${KIMI_API_MODEL_NAME:-kimi-k3}"
@@ -225,8 +159,14 @@ load_paid_api_key() {
   [ -n "$PAID_API_KEY" ]
 }
 
-managed_quota_exhausted() { # $@ = files to inspect
-  grep -qiE 'reached your usage limit|usage limit for this billing cycle|monthly usage limit|quota exceeded|access_terminated_error' "$@" 2>/dev/null
+managed_quota_exhausted() {
+  # Require an explicit, single-line refusal and no competing output.
+  local message
+  message="$(cat "$@")" || return 1
+  case "$message" in
+    "You have reached your usage limit"|"Usage limit for this billing cycle"|"Monthly usage limit reached") return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 run_kimi() { # $1 = working dir, $2 = prompt text (default $PROMPT), $3 = timeout override
@@ -421,7 +361,7 @@ fi
 # Only its explicit quota-exhaustion response may cross into the separately
 # billed Open Platform account. Network failures, 429s, and generic CLI errors
 # never trigger paid usage.
-if [ "$API_FALLBACK" = "1" ] && managed_quota_exhausted "$OUT" "$ERR"; then
+if [ "$API_FALLBACK" = "1" ] && [ "$rc" -ne 0 ] && managed_quota_exhausted "$OUT" "$ERR"; then
   if [ ! -x "$KIMI_API_BIN" ]; then
     echo "[kimi-review] Kimi subscription and Extra Usage exhausted; native paid-API CLI not found at '$KIMI_API_BIN'." >&2
     rc=69

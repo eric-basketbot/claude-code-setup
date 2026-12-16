@@ -34,8 +34,8 @@
     "~/.claude/hooks/cc-write-injection-guard.js",
     "~/.claude/hooks/cc-context-monitor.js",
     "~/.claude/hooks/cc-read-injection-scanner.js",
-    "~/.claude/hooks/ai_session_snapshot.py",
-    "~/.claude/hooks/ai_precompact_session_log.py",
+    "~/.claude/hooks/session_snapshot.py",
+    "~/.claude/hooks/precompact_session_log.py",
     "~/.claude/hooks/cc-statusline.js"
   ],
   "codex_native_skills": [
@@ -49,20 +49,10 @@
       "consumers": [
         "~/.claude/rules/codex-adversarial-review.md",
         "~/.claude/rules/opus-fallback-implementation.md",
-        "~/.codex/skills/adversarial-review/SKILL.md",
-        "~/.claude/skills/codex-reviewer/SKILL.md",
-        "~/.claude/skills/kimi-reviewer/SKILL.md",
-        "~/.claude/skills/glm-reviewer/SKILL.md",
-        "~/.claude/skills/chatgpt-planner/SKILL.md",
         "~/.claude/agents/coderabbit-reviewer.md"
       ],
       "wrappers": [
-        "~/.npm-global/bin/codex",
-        "~/.local/bin/kimi-review",
-        "~/.local/bin/glm-review",
-        "~/.local/bin/chatgpt-plan",
-        "/opt/homebrew/bin/coderabbit",
-        "~/.claude/scripts/codex-implementation-fallback.sh"
+        "~/.claude/scripts/cross-ai-review.sh"
       ]
     }
   },

@@ -36,17 +36,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # ---- paths ----------------------------------------------------------------
-# ---- project binding -------------------------------------------------------
-# Point this at YOUR repo. Claude Code stores per-project state under
-# ~/.claude/projects/<abs-path-with-slashes-replaced-by-dashes>/, so the slug is
-# derived rather than hardcoded. Override with AI_MEMORY_PROJECT_ROOT.
-PROJECT_ROOT = Path(
-    os.environ.get("AI_MEMORY_PROJECT_ROOT", str(Path.home() / "src/your-project"))
-).expanduser()
-PROJECT_NAME = PROJECT_ROOT.name
-PROJECT_DIR = (
-    Path.home() / ".claude" / "projects" / str(PROJECT_ROOT).replace("/", "-")
-)
+from project_notes import project_dir
+
+os.umask(0o077)
+PROJECT_DIR = project_dir()
+if PROJECT_DIR is None:
+    raise SystemExit("Initialize project notes and set AI_MEMORY_PROJECT_ROOT first.")
 MEMORY_DIR = PROJECT_DIR / "memory"
 REPO_DIR = PROJECT_DIR / "memory-repository"
 MEMORY_INDEX = MEMORY_DIR / "MEMORY.md"
@@ -728,7 +723,9 @@ def main() -> int:
         structure, overdue,
     )
     health = "green" if issue_total == 0 else ("yellow" if issue_total < 20 else "red")
-    _append_session_breadcrumb(mode, health, issue_total, mutation_counts, scan["total"], line_count)
+    if args.apply:
+        _append_session_breadcrumb(mode, health, issue_total, mutation_counts, scan["total"], line_count)
+    print(f"{health}: {issue_total} issues. See {REPORT_FILE}")
     if args.strict and issue_total > 0:
         return 1
     return 0

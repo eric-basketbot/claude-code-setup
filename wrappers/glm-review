@@ -1,76 +1,11 @@
-#!/opt/homebrew/bin/bash
-# glm-review — run Zhipu's GLM (via z.ai) headlessly as a READ-ONLY, grounded
-# reviewer/planner. This is the Zhipu/z.ai leg of the cross-vendor review +
-# planning gate (see ~/.claude/rules/codex-adversarial-review.md). Added 2026-07-17
-# as the 5th panelist.
-#
-# WHY THIS EXISTS
-#   The user has a z.ai (Zhipu GLM) coding-plan login + API key. z.ai exposes an
-#   ANTHROPIC-COMPATIBLE endpoint (https://api.z.ai/api/anthropic), so the cleanest
-#   way to get a GROUNDED, AGENTIC GLM reviewer is to run the local `claude` CLI
-#   pointed at z.ai with a GLM model — it reads repo files for grounding (unlike a
-#   raw diff-only API call) while running on genuinely different weights (Zhipu),
-#   which is the entire point of a cross-vendor panel.
-#
-# SAFETY MODEL (read this before editing)
-#   Two independent guards keep this read-only:
-#   1. TOOL ALLOWLIST — the nested claude gets --allowedTools "Read Grep Glob" and
-#      --disallowedTools for every mutating/external tool. With no Edit/Write/Bash,
-#      it physically cannot modify the repo or run shell commands. Unlisted tools
-#      are denied (not hung) in headless -p mode.
-#   2. EXTERNAL CWD — we run from a throwaway temp dir, NOT the repo. That means
-#      THIS repo's project hooks (auto-worktree SessionStart, git-guard PreToolUse,
-#      etc.) never load, so the reviewer can't be hijacked into creating worktrees
-#      or blocking on git guards. The repo is exposed for READING ONLY via --add-dir.
-#
-# KEY HANDLING (never in argv, never logged)
-#   Resolves the z.ai token in this order:
-#     1. $ZAI_API_KEY / $ZAI_AUTH_TOKEN if already exported (CI, one-off overrides)
-#     2. macOS Keychain, service `ai-config.<project>.ZAI_API_KEY` (the default since
-#        2026-07-25 — same storage the MCP servers use via keychain-exec.sh)
-#   The key used to live as a literal `export` in ~/.zshrc; that tripped the
-#   ai-config audit's security.config_files check (literal_credential_assignment)
-#   because a plaintext secret in a dotfile is readable by anything that can read the
-#   file and leaks into any shared/screen-shared shell profile. Keychain keeps it
-#   encrypted at rest and ACL-scoped to /usr/bin/security.
-#   This script never prints or persists the value. If neither source yields a token,
-#   we fail loudly (exit 4) rather than silently falling back to the user's real
-#   Anthropic auth (which would bill Anthropic and defeat the vendor-diversity point).
-#
-#   Re-store the key after a rotation with:
-#     security add-generic-password -a "$(id -un)" -s ai-config.<project>.ZAI_API_KEY -w -U
-#   (omit -w's value so `security` prompts — keeps it out of shell history and argv)
-#
-#   KEY FORMAT: a z.ai key is "{API Key ID}.{secret}" (the whole dotted string is one
-#   token). Export the ENTIRE string — the Anthropic-compatible endpoint takes it
-#   directly as the Bearer token; no JWT signing (that was the legacy Zhipu paas API).
-#
-# MODEL
-#   The z.ai coding Pro plan supports GLM-5.2, GLM-5-Turbo, and GLM-4.7. We default to
-#   the strongest, "glm-5.2" — billing is quota-based (prompts), so the best model
-#   costs the same quota as the weakest. Override with --model or $GLM_REVIEW_MODEL
-#   (e.g. "glm-4.7" to spend less quota per review).
-#
-# USAGE
-#   glm-review [--model <name>] [--repo <path>] [--timeout <secs>] -p "<prompt>"
-#   printf '%s' "<prompt>" | glm-review            # prompt via stdin
-#
-#   ⚠️  -p AND piped stdin are MUTUALLY EXCLUSIVE (exit 2). There is no separate
-#   "diff" channel: the diff must be embedded INTO the prompt text. Before
-#   2026-07-25 this silently DISCARDED piped stdin whenever -p was given, so
-#   `git show X | glm-review -p "review this"` produced a confident review of the
-#   repo's current state instead of X — the wrong target, with no warning.
-#   (Same defect was found and fixed in kimi-review the same day.)
-#
-# EXIT CODES
-#   0  success (review on stdout)   2  usage error   4  no key / not authenticated
-#   124 timeout (gtimeout)          127 claude binary missing
-#   *  claude's own exit code otherwise
+#!/usr/bin/env bash
+# Optional provider adapter for approved repositories. Use a separate account configuration.
+# Choose a model supported by your own subscription.
 set -uo pipefail
 
 CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
 ZAI_BASE_URL="${ZAI_BASE_URL:-https://api.z.ai/api/anthropic}"
-MODEL="${GLM_REVIEW_MODEL:-glm-5.2}"
+MODEL="${GLM_REVIEW_MODEL:-}"
 REPO=""
 TIMEOUT="${GLM_REVIEW_TIMEOUT:-600}"
 PROMPT=""
@@ -111,6 +46,7 @@ fi
 [ "$PROMPT_SET" = 1 ] || PROMPT="$STDIN_DATA"
 if [ -z "${PROMPT//[$' \t\r\n']/}" ]; then echo "[glm-review] empty prompt" >&2; exit 2; fi
 
+[ -n "$MODEL" ] || { echo "Choose --model or set GLM_REVIEW_MODEL." >&2; exit 2; }
 # Resolve the z.ai token WITHOUT ever echoing it.
 ZAI_TOKEN="${ZAI_API_KEY:-${ZAI_AUTH_TOKEN:-}}"
 # Keychain is the default store (2026-07-25). Only consulted when the env vars are
@@ -119,7 +55,7 @@ ZAI_TOKEN="${ZAI_API_KEY:-${ZAI_AUTH_TOKEN:-}}"
 if [ -z "$ZAI_TOKEN" ] && [ -x /usr/bin/security ] && [ -x /usr/bin/id ]; then
   ZAI_TOKEN="$(/usr/bin/security find-generic-password \
                  -a "$(/usr/bin/id -un)" \
-                 -s ai-config.<project>.ZAI_API_KEY \
+                 -s ai-config.myproject.ZAI_API_KEY \
                  -w 2>/dev/null || true)"
 fi
 # Defensive sanitize: a valid z.ai key is [A-Za-z0-9._-] only. Strip surrounding
@@ -133,7 +69,7 @@ ZAI_TOKEN="${ZAI_TOKEN%[\>\"\']}"                          # strip one trailing 
 if [ -z "$ZAI_TOKEN" ]; then
   echo "[glm-review] z.ai token not found in \$ZAI_API_KEY or the macOS Keychain." >&2
   echo "             Store it in the Keychain (preferred — encrypted at rest, no plaintext dotfile):" >&2
-  echo "             security add-generic-password -a \"\$(id -un)\" -s ai-config.<project>.ZAI_API_KEY -w -U" >&2
+  echo "             security add-generic-password -a \"\$(id -un)\" -s ai-config.myproject.ZAI_API_KEY -U -w" >&2
   echo "             Omit a value after -w so 'security' prompts; that keeps the key out of shell" >&2
   echo "             history and argv. Never paste the key into chat." >&2
   exit 4
@@ -152,17 +88,8 @@ fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/glm-review.XXXXXX")"
 OUT="$WORK/out"; ERR="$WORK/err"
-# The nested claude writes a session transcript under ~/.claude/projects/ keyed
-# to the (resolved) temp cwd with / and . mapped to '-'. Those transcripts can
-# embed credential-shaped content (audit finding 2026-07-18), so remove them
-# with the workdir. Guarded: only rm when the computed path clearly points at a
-# glm-review transcript dir — a failed realpath must never widen the target.
-WORK_TRANSCRIPTS="$HOME/.claude/projects/$(realpath "$WORK" 2>/dev/null | tr '/.' '--')"
-case "$WORK_TRANSCRIPTS" in
-  "$HOME/.claude/projects/"*glm-review*) : ;;
-  *) WORK_TRANSCRIPTS="" ;;
-esac
-trap 'rm -rf "$WORK" ${WORK_TRANSCRIPTS:+"$WORK_TRANSCRIPTS"}' EXIT
+trap 'rm -rf "$WORK"' EXIT
+mkdir -m 700 "$WORK/config" || exit 1
 
 # Read-only tool posture: allow only inspection tools; deny everything that mutates
 # state, runs shell, or reaches the network / spawns subagents.
@@ -183,6 +110,7 @@ run_claude() { # runs from the throwaway WORK dir so this repo's project hooks n
   (
     cd "$WORK" || exit 1
     unset ANTHROPIC_API_KEY
+    CLAUDE_CONFIG_DIR="$WORK/config" \
     ANTHROPIC_BASE_URL="$ZAI_BASE_URL" \
     ANTHROPIC_AUTH_TOKEN="$ZAI_TOKEN" \
     "${RUNNER[@]}" "$CLAUDE_BIN" "${args[@]}" < /dev/null

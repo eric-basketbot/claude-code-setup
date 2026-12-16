@@ -5,21 +5,12 @@
     "preamble": "~/.claude/ai-config/global-codex-preamble.md",
     "claude_source": "~/.claude/CLAUDE.md",
     "rules": [
-      "~/.claude/rules/coding-style.md",
-      "~/.claude/rules/development-workflow.md",
-      "~/.claude/rules/geolocation-standard.md",
-      "~/.claude/rules/git-workflow.md",
+      "~/.claude/rules/working-agreement.md",
       "~/.claude/rules/multi-ai-harness.md",
-      "~/.claude/rules/opus-fallback-implementation.md",
-      "~/.claude/rules/patterns.md",
-      "~/.claude/rules/security.md",
-      "~/.claude/rules/testing.md"
+      "~/.claude/rules/opus-fallback-implementation.md"
     ],
     "host_only_rules": [
-      "~/.claude/rules/agents.md",
-      "~/.claude/rules/codex-adversarial-review.md",
-      "~/.claude/rules/hooks.md",
-      "~/.claude/rules/performance.md"
+      "~/.claude/rules/codex-adversarial-review.md"
     ],
     "appendix": "~/.claude/ai-config/global-codex-appendix.md"
   },
