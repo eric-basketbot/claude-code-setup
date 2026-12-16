@@ -160,7 +160,7 @@ def _append_cleanup_log(lines: list[str]) -> None:
         CLEANUP_LOG.write_text(
             "---\n"
             "name: Memory cleanup log\n"
-            "description: Append-only record of every mutation made by ai_memory_health_audit.py --apply\n"
+            "description: Append-only record of every mutation made by memory_health_audit.py --apply\n"
             "type: reference\n"
             "scope: on-demand\n"
             "---\n\n",
@@ -243,12 +243,28 @@ def _scan_files(index_paths: set[Path]) -> dict:
     }
 
 
+def _generated_record(path: Path) -> bool:
+    """Reports and session records need no entry in a topic index."""
+    if path in (REPORT_FILE, SESSION_LOG, CLEANUP_LOG) or SNAPSHOTS_DIR in path.parents:
+        return True
+    if path.parent != SESSION_LOG.parent:
+        return False
+    match = re.fullmatch(r"session_log_archive_([0-9]{4}-[0-9]{2}-[0-9]{2})\.md", path.name)
+    if not match:
+        return False
+    try:
+        datetime.fromisoformat(match[1])
+    except ValueError:
+        return False
+    return True
+
+
 def _check_structure() -> dict:
     """Structural checks added in the 2026-07-25 reorg (all report-only).
 
     - root closed: no .md at memory root except MEMORY.md (transition stubs listed
       separately and not counted as issues)
-    - every top-level folder has an index.md
+    - every topic folder has an index.md (generated records are exempt)
     - coverage: every file is linked from an index.md within its own folder tree
       (structural freshness — an index is stale when its link set no longer matches
       the filesystem, regardless of mtime)
@@ -283,6 +299,8 @@ def _check_structure() -> dict:
     link_in_tree: dict[str, set[Path]] = {}
     for top in sorted(d for d in MEMORY_DIR.iterdir() if d.is_dir()):
         indexes = list(top.rglob("index.md"))
+        if top == REPORT_FILE.parent and all(_generated_record(p) for p in top.rglob("*.md")):
+            continue
         if not (top / "index.md").exists():
             missing_index.append(f"{top.name}/ has no index.md")
         linked: set[Path] = set()
@@ -305,7 +323,7 @@ def _check_structure() -> dict:
         rel = f.relative_to(MEMORY_DIR)
         if not rel.parts or len(rel.parts) == 1:
             continue  # root files handled above
-        if "session_snapshots" in rel.parts or f.name == "index.md":
+        if _generated_record(f) or "session_snapshots" in rel.parts or f.name == "index.md":
             continue
         top = rel.parts[0]
         if f.resolve() not in link_in_tree.get(top, set()):
@@ -586,7 +604,7 @@ def _write_report(
     report = [
         "---",
         "name: Memory health report",
-        f"description: Auto-generated every 12 hours by launchd (ai.myproject.memory-health), mode={mode}",
+        f"description: Project notes audit in {mode} mode",
         "type: reference",
         "scope: on-demand",
         "---",
@@ -644,9 +662,7 @@ def _write_report(
         "",
         "---",
         "",
-        "_Launchd job: `ai.myproject.memory-health` (every 12h)._",
-        f"_Run mode: `{mode}`. Run `python3 ~/.claude/hooks/ai_memory_health_audit.py` (no flag) for report-only dry runs._",
-        "_Disable: `launchctl unload ~/Library/LaunchAgents/ai.myproject.memory-health.plist`_",
+        f"_Run mode: `{mode}`. The installer does not schedule this audit._",
         "",
     ]
 

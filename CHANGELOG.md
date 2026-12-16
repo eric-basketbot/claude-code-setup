@@ -1,5 +1,12 @@
 # Changes
 
+## 2.1.0
+
+- [Follow a saved decision](docs/notes-practice.md) back to its source.  The [sample library](memory-system/library/README.md) includes keyboard and reload checks you can adapt.
+- [Review a patch](docs/check-a-review.md) that changed after the first pass.  Compare the behavior requested with what the tests prove.
+- Repeating the notes audit on a fresh project no longer flags its previous report as an unindexed note.  The report no longer claims a scheduled job is installed.
+- Both profiles keep their existing defaults.  No new services are required.  For an existing 2.0 Advanced installation, the first preview will normally stop at the changed audit script.  Follow the [upgrade instructions](docs/quickstart.md#coming-from-an-earlier-install) to compare and back up files before replacing them.
+
 ## 2.0.0
 
 The default install includes a working agreement and two file hooks.  The optional advanced profile adds project notes, a local patch preview and independent review tools.  Capture requires a separate choice for each project.

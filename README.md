@@ -1,10 +1,20 @@
 # A practical setup for coding assistants
 
-Version 2.0
+Version 2.1
 
 Start with a small change you can check yourself.  If you ask for a keyboard shortcut, try it from the keyboard.  If a second person reviews the change, give them the same version you tested.  Keep the decision to publish separate.
 
 This pack gives Claude Code a local set of rules and hooks.  The advanced profile adds an optional patch reviewer for Claude Code and Codex, plus tools for keeping project notes separate.  The [18 companion patterns](https://github.com/eric-basketbot/claude-novel-patterns) also work with other editors and a human reviewer.
+
+## Try a five-minute exercise
+
+You can start with any of these, even without an account.
+
+- [Find the current decision](docs/notes-practice.md) when a search returns a retired sketch and a rule from another project.
+- [Open the sample library](memory-system/library/README.md) to see how a project-specific bug becomes a check you can reuse.
+- [Check a review](docs/check-a-review.md) that sounds right but might describe an older patch.
+
+See [optional tools](upstream-skills.md) if you need help with search, testing or review.
 
 ## Choose a profile
 

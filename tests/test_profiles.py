@@ -235,6 +235,53 @@ install.main()
         self.assertEqual({binding.read_text() for binding in bindings}, {str(first), str(second)})
         self.assertEqual(len(bindings), 2)
 
+    def test_repeated_audit_and_unlinked_notes(self):
+        project = self.home / "drawing"
+        project.mkdir(parents=True)
+        self.install("--advanced", "--bootstrap-project", str(project))
+        store, = (self.config / "projects").iterdir()
+        memory = store / "memory"
+        meta = memory / "meta"
+
+        def audit(expected):
+            result = subprocess.run(
+                ["python3", "-B", str(self.config / "hooks/memory_health_audit.py"), "--strict"],
+                env={**self.env, "AI_MEMORY_PROJECT_ROOT": str(project)},
+                text=True, capture_output=True)
+            report = (meta / "memory_health_report.md").read_text()
+            self.assertEqual(result.returncode, expected, result.stderr + report)
+            return report
+
+        audit(0)
+        report = audit(0)
+        self.assertNotIn("launchctl", report)
+        self.assertNotIn("ai_memory_health_audit.py", report)
+        self.assertFalse((meta / "index.md").exists())
+        template = (memory / "testing/index.md").read_text()
+        for name in ("session_log.md", "memory_cleanup_log.md", "session_log_archive_2026-01-01.md"):
+            (meta / name).write_text(template)
+        audit(0)
+        invalid = meta / "session_log_archive_2026-02-30.md"
+        invalid.write_text(template)
+        self.assertIn(invalid.name, audit(1))
+        invalid.unlink()
+        (meta / "reason.md").write_text(template)
+        report = audit(1)
+        self.assertIn("meta/ has no index.md", report)
+        self.assertIn("meta/reason.md", report)
+        (meta / "index.md").write_text(template + "\n[Reason](reason.md)\n")
+        audit(0)
+        (memory / "project/memory_health_report.md").write_text(template)
+        self.assertIn("project/memory_health_report.md", audit(1))
+        (memory / "project/memory_health_report.md").unlink()
+        index = memory / "MEMORY.md"
+        saved = index.read_text()
+        index.write_text(saved + "\n[Missing](missing.md)\n")
+        self.assertIn("broken link in MEMORY.md", audit(1))
+        index.write_text(saved)
+        audit(0)
+        self.assertFalse((store / ".capture-enabled").exists())
+
     def test_no_paid_retry_by_default(self):
         self.assertIn('KIMI_API_FALLBACK:-0', (PACK / 'wrappers/kimi-review').read_text())
         self.assertNotIn('MOONSHOT_API_KEY',

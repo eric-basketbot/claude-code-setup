@@ -2,6 +2,8 @@
 
 Decide what a reviewer should check and what can leave your machine.  A teammate can read a local patch without a provider.  The optional runner supports the Codex and Claude Code CLIs.  Gemini, CodeRabbit and Qwen are separate manual options.  There is no required vendor count.
 
+Use the [review worksheet](check-a-review.md) to check a response against the requested behavior, including the tests.
+
 ## Inspect first
 
 From a trusted Git checkout, use macOS Terminal or a Linux shell.  The advanced installer puts the runner in `~/.claude/scripts`.  Run it directly.  Its historical filename ends in `.sh` and the executable uses Python 3.

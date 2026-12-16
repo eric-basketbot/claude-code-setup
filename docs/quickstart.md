@@ -22,6 +22,14 @@ Changes to existing settings are backed up under `~/.claude/setup-backups/`.  Th
 
 ## Coming from an earlier install
 
+Upgrading from 2.0 Advanced?  In macOS Terminal or a Linux shell, start in the 2.1 setup checkout.  The installer treats changed files as conflicts, including the previous audit script.  Preview every proposed replacement without writing anything.
+
+```sh
+./install.sh --advanced --force --dry-run
+```
+
+Expect to see the changed audit script and its backup location.  Compare any other proposed replacements with your own copies.  Stop if you need to preserve local edits.  After saving a separate backup and approving the entire list, run `./install.sh --advanced --force` from the same checkout.  This replaces conflicting pack files.  Restart open sessions and repeat the [notes exercise](memory-system.md#initialize-one-project) in a temporary home.  Starter users can read the new exercises without reinstalling.
+
 Review your existing rules, event hooks, provider wrappers and scheduled tasks first.  Earlier files in `~/.local/bin` and previously wired capture hooks remain until you retire them.  The installer cannot turn off an older paid fallback or undo a preexisting account setting.  The [legacy adapters](../wrappers/README.md) are separate from the profiles.  Start with a trial home to compare versions.
 
 ## Verify or remove

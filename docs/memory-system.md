@@ -2,6 +2,8 @@
 
 Start with a small index.  Put decisions under `project/index.md` and repeatable checks under `testing/index.md`.  Link to longer notes.  Keep personal preferences in your own configuration.
 
+Try [the conflicting notes exercise](notes-practice.md) before relying on a saved decision.  For checks that travel between projects, use the [sample library](../memory-system/library/README.md).  You can write notes by hand with capture off.
+
 ## Initialize one project
 
 In macOS Terminal or a Linux shell, run from this pack's checkout.  This example creates two empty practice directories and separate local notes.
@@ -36,4 +38,4 @@ To revoke enrollment, remove `.capture-enabled` from the project's notes store u
 
 Use the report to find broken links, missing metadata and dated reminders.  Add `--strict` to get a failing exit when reportable issues remain.  The normal run writes its report.  It does not move notes.
 
-Read the report and back up the notes and quarantine before using `--apply`.  That option can rotate logs, quarantine old material and permanently delete expired quarantine entries.  Inspect `memory-repository` beside the memory folder when a note disappears.  No scheduled cleanup is installed.
+Read the report and back up the notes and quarantine before using `--apply`.  That option can rotate logs, quarantine old material and permanently delete expired quarantine entries.  Inspect `memory-repository` beside the memory folder when a note disappears.  No scheduled cleanup is installed.  The audit does not require topic links for its own report, the session and cleanup logs, dated session log archives or snapshots.  Reserve `meta/memory_health_report.md`, `meta/session_log.md`, `meta/memory_cleanup_log.md`, `meta/session_log_archive_YYYY-MM-DD.md` and `meta/session_snapshots/` for these records.  Keep your own Markdown notes in an indexed topic folder.
